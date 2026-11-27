@@ -1,0 +1,30 @@
+publiccodeYmlVersion: "0.4"
+name: kik-prompts
+url: "https://github.com/simplonbv/kik-oidc"
+platforms:
+  - web
+categories:
+  - e-learning
+developmentStatus: concept
+softwareType: "addon"
+isBasedOn:
+  - "https://github.com/kik-platform/kik-os"
+description:
+  en:
+    shortDescription: "OIDC authentication for Kik-OS."
+    longDescription: >
+      This Django app forces OIDC authentication in Django. It is designed to
+      replace standard username/password authentication completely.
+    features:
+      - OIDC authentication for Django
+legal:
+  license: EUPL-1.2
+maintenance:
+  type: "internal"
+  contacts:
+    - name: "Simplon"
+localisation:
+  localisationReady: true
+  availableLanguages:
+    - nl
+    - en
