@@ -1,1 +1,163 @@
-# Create your tests here.
+from datetime import timedelta
+from unittest.mock import patch
+
+from authlib.integrations.base_client import OAuthError
+from django.contrib.auth import get_user_model
+from django.http import HttpResponse
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+from kik_os.people.models import Hub, Membership
+
+from kik_oidc.models import OidcCredential, SsoProfile
+
+User = get_user_model()
+CLAIMS = {
+    "sub": "subject-1", "preferred_username": "person", "email": "p@example.org",
+    "name": "Person", "organization": "leiden",
+}
+
+
+class OidcTests(TestCase):
+
+    def _login(self, claims=None, token_extra=None, next_url=None):
+        claims = {**CLAIMS, **(claims or {})}
+        token = {
+            "access_token": "access", "id_token": "id-token", "expires_in": 3600,
+            "refresh_token": "refresh", "userinfo": {"sub": claims["sub"]},
+            **(token_extra or {}),
+        }
+        with patch("kik_oidc.views.oauth.oidc") as provider:
+            provider.authorize_redirect.return_value = HttpResponse(status=302)
+            provider.authorize_access_token.return_value = token
+            provider.userinfo.return_value = claims
+            if next_url is not None:
+                self.client.get(reverse("login"), {"next": next_url})
+            return self.client.get(reverse("authorize"))
+
+    def test_login_stores_safe_next_and_callback(self):
+        with patch("kik_oidc.views.oauth.oidc") as provider:
+            provider.authorize_redirect.return_value = HttpResponse(status=302)
+            response = self.client.get(reverse("login"), {"next": "/private"})
+            provider.authorize_redirect.assert_called_once()
+            self.assertEqual(provider.authorize_redirect.call_args.args[1], "http://testserver/oidc/callback")
+            self.assertEqual(self.client.session["oidc_next"], "/private")
+            self.client.get(reverse("login"), {"next": "https://evil.example"})
+            self.assertNotIn("oidc_next", self.client.session)
+
+    def test_login_creates_profile_hub_membership_and_encrypted_credentials(self):
+        response = self._login(next_url="/private")
+        self.assertRedirects(response, "/private", fetch_redirect_response=False)
+        user = User.objects.get()
+        self.assertFalse(user.has_usable_password())
+        self.assertEqual(user.ssoprofile.sub, "subject-1")
+        self.assertEqual(Hub.objects.get().name, "Leiden")
+        self.assertTrue(Membership.objects.filter(user=user, hub__slug="leiden", state="accepted").exists())
+        credential = OidcCredential.objects.get()
+        self.assertEqual(credential.decrypted("refresh_token"), "refresh")
+        self.assertNotEqual(credential.refresh_token, "refresh")
+        self.assertNotEqual(credential.id_token, "id-token")
+        self.assertNotIn("access_token", [field.name for field in OidcCredential._meta.fields])
+
+    def test_returning_user_uses_subject_and_updates_profile(self):
+        self._login()
+        self.client.post(reverse("logout"))
+        response = self._login({"preferred_username": "changed", "email": "new@example.org"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(User.objects.filter(ssoprofile__sub="subject-1").count(), 1)
+        self.assertEqual(User.objects.get(ssoprofile__sub="subject-1").email, "new@example.org")
+        self.assertEqual(SsoProfile.objects.get().sub, "subject-1")
+
+    def test_oauth_error_does_not_authenticate(self):
+        with patch("kik_oidc.views.oauth.oidc.authorize_access_token", side_effect=OAuthError(error="access_denied")):
+            response = self.client.get(reverse("authorize"))
+        self.assertEqual(response.status_code, 401)
+        self.assertFalse(User.objects.exists())
+
+    def test_missing_subject_and_organization_are_rejected(self):
+        for claims in ({"organization": ["leiden"]}, {"organization": "oidc"}):
+            SsoProfile.objects.all().delete()
+            response = self._login(claims)
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(SsoProfile.objects.filter(sub="subject-1").count(), 1)
+            self.assertFalse(Hub.objects.exists())
+
+    def test_inactive_user_and_hub_are_rejected(self):
+        User.objects.filter(username="person").delete()
+        user = User.objects.create_user(username="inactive", is_active=False)
+        SsoProfile.objects.create(user=user, sub="subject-1")
+        self.assertEqual(self._login().status_code, 403)
+        user.is_active = True
+        user.save(update_fields=["is_active"])
+        user.ssoprofile.delete()
+        Hub.objects.create(name="Leiden", slug="leiden", is_active=False)
+        self.assertEqual(self._login().status_code, 403)
+
+    def test_pending_membership_and_existing_role(self):
+        User.objects.filter(username="person").delete()
+        self._login()
+        membership = Membership.objects.get()
+        membership.role = membership.ROLE_ADMIN
+        membership.state = membership.STATE_PENDING
+        membership.save()
+        self.client.post(reverse("logout"))
+        self.assertEqual(self._login().status_code, 403)
+        membership.state = membership.STATE_ACCEPTED
+        membership.save()
+        self.assertEqual(self._login().status_code, 302)
+        membership.refresh_from_db()
+        self.assertEqual(membership.role, membership.ROLE_ADMIN)
+
+    def test_expiry_requires_login(self):
+        self._login()
+        credential = OidcCredential.objects.get()
+        credential.expires_at = timezone.now() - timedelta(minutes=1)
+        credential.hard_deadline = timezone.now() - timedelta(minutes=1)
+        credential.save()
+        response = self.client.get("/beheer/")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("login", response.url)
+
+    def test_refresh_rotates_token_and_keeps_valid_id_token(self):
+        self._login()
+        credential = OidcCredential.objects.get()
+        credential.expires_at = timezone.now() - timedelta(minutes=1)
+        credential.save()
+        with patch("kik_oidc.tokens.refresh", return_value={"expires_in": 3600, "refresh_token": "rotated"}) as refresh:
+            response = self.client.get("/healthz")
+        self.assertEqual(response.status_code, 200)
+        credential.refresh_from_db()
+        self.assertEqual(credential.decrypted("refresh_token"), "rotated")
+        self.assertEqual(credential.decrypted("id_token"), "id-token")
+        self.assertGreater(credential.expires_at, timezone.now())
+        refresh.assert_called_once()
+
+    def test_expired_temporary_failure_returns_503(self):
+        self._login()
+        OidcCredential.objects.update(expires_at=timezone.now() - timedelta(minutes=1))
+        with patch("kik_oidc.tokens.refresh", side_effect=TimeoutError):
+            response = self.client.get("/beheer/")
+        self.assertEqual(response.status_code, 503)
+        self.assertTrue(OidcCredential.objects.exists())
+
+    def test_logout_is_post_only_and_clears_credentials(self):
+        self._login()
+        self.assertEqual(self.client.get(reverse("logout")).status_code, 405)
+        with patch("kik_oidc.views.oauth.oidc.logout_redirect", side_effect=RuntimeError):
+            response = self.client.post(reverse("logout"))
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(OidcCredential.objects.exists())
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_schema_mode_provisions_once(self):
+        with self.settings(KIK_TENANCY="schemas"):
+            with patch("kik_oidc.hubs.project_hubs.enabled", return_value=True), patch("kik_oidc.hubs.tenancy.db_for", return_value=None), patch("kik_oidc.hubs.project_hubs.provision") as provision:
+                response = self._login()
+        self.assertEqual(response.status_code, 302)
+        provision.assert_called_once_with(Hub.objects.get())
+
+    def test_schema_collision_rejected(self):
+        Hub.objects.create(name="Existing", slug="a-b")
+        with self.settings(KIK_TENANCY="schemas"):
+            self.assertEqual(self._login({"organization": "a_b"}).status_code, 403)
+        self.assertEqual(SsoProfile.objects.filter(sub="subject-1").count(), 1)

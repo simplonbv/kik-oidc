@@ -1,25 +1,93 @@
+from authlib.integrations.base_client import OAuthError
+from django.conf import settings
+from django.contrib.auth import (
+    authenticate,
+)
+from django.contrib.auth import (
+    login as django_login,
+)
+from django.contrib.auth import (
+    logout as django_logout,
+)
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse
+from django.shortcuts import redirect
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
 from . import oauth
-
-# Create your views here.
-
-
-def login(request: HttpRequest) -> HttpResponse:
-    redirect_uri = request.build_absolute_uri("/authorize")
-    return oauth.oidc.authorize_redirect(request, redirect_uri)
+from .sessions import bind_credentials, logout_credentials
 
 
-def logout(request: HttpRequest):
-    id_token = request.session.pop("id_token", None)
-    redirect_uri = request.build_absolute_uri("/logged-out")
-    return oauth.oidc.logout_redirect(
-        request,
-        post_logout_redirect=redirect_uri,
-        id_token_hint=id_token,
+def _next(request):
+    url = request.session.pop("oidc_next", "")
+    return (
+        url
+        if url
+        and url_has_allowed_host_and_scheme(
+            url,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+        )
+        else settings.LOGIN_REDIRECT_URL
     )
 
 
+def login(request: HttpRequest) -> HttpResponse:
+    next_url = request.GET.get("next", "")
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        request.session["oidc_next"] = next_url
+    else:
+        request.session.pop("oidc_next", None)
+    redirect_uri = request.build_absolute_uri(reverse("authorize"))
+    return oauth.oidc.authorize_redirect(request, redirect_uri)
+
+
+def authorize(request: HttpRequest) -> HttpResponse:
+    try:
+        token = oauth.oidc.authorize_access_token(request)
+        verified = token["userinfo"]
+        userinfo = oauth.oidc.userinfo(token=token)
+        if not verified.get("sub") or userinfo.get("sub") != verified["sub"]:
+            return HttpResponse("Authentication failed.", status=401)
+        claims = dict(userinfo)
+        with transaction.atomic():
+            user = authenticate(request, claims=claims)
+        if user is None:
+            return HttpResponse("Authentication failed.", status=403)
+        django_login(request, user)
+        request.session.save()
+        bind_credentials(request, user, token)
+    except (OAuthError, KeyError):
+        return HttpResponse("Authentication failed.", status=401)
+    except (TypeError, ValueError):
+        logout_credentials(request)
+        django_logout(request)
+        return HttpResponse("Authentication failed.", status=503)
+    return redirect(_next(request))
+
+
+@require_POST
+def logout(request: HttpRequest) -> HttpResponse:
+    id_token = logout_credentials(request)
+    django_logout(request)
+    redirect_uri = request.build_absolute_uri(reverse("logged_out"))
+    if id_token:
+        try:
+            return oauth.oidc.logout_redirect(
+                request,
+                post_logout_redirect_uri=redirect_uri,
+                id_token_hint=id_token,
+            )
+        except (OAuthError, KeyError, RuntimeError, ValueError):
+            pass
+    return redirect("logged_out")
+
+
 def logged_out(request: HttpRequest) -> HttpResponse:
-    # state_data = oauth.oidc.validate_logout_response(request)
     return HttpResponse("You have been logged out")

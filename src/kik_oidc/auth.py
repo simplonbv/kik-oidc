@@ -1,33 +1,50 @@
-from django.core.exceptions import ObjectDoesNotExistError
-from mozilla_django_oidc.auth import OIDCAuthenticationBackend
+from django.contrib.auth import get_user_model
+from django.db import transaction
+
+from kik_oidc.hubs import ensure_hub
 from kik_oidc.models import SsoProfile
 
+User = get_user_model()
 
-class SsoAuthenticationBackend(OIDCAuthenticationBackend):
-    def get_username(self, claims: dict[str, str]) -> str:
-        return claims.get("preferred_username", super().get_username(claims))
 
-    def create_user(self, claims: dict[str, str]):
-        # Available claims:
-        # aud - audience
-        # sub - userid ?
-        # azp - ?
-        # name - fullname
-        # preferred_username - desired user id
-        # email - email address
-        fullname = claims.get("name")
+def _username(claims):
+    username = claims.get("preferred_username") or claims["sub"]
+    if not User.objects.filter(username=username).exists():
+        return username
+    # Keep the user's OIDC subject, never claim another local account.
+    suffix = f"-{claims['sub'][:8]}"
+    return f"{username[:150 - len(suffix)]}{suffix}"
 
-        user = super().create_user(claims)
-        profile = SsoProfile(user=user, fullname=fullname)
-        profile.save()
 
-        # TODO: create Hub if not present
-        return user
+class SsoAuthenticationBackend:
+    @transaction.atomic
+    def authenticate(self, request, claims=None):
+        if not claims or not isinstance(claims.get("sub"), str) or not claims["sub"]:
+            return None
+        sub = claims["sub"]
+        with transaction.atomic():
+            profile = SsoProfile.objects.select_related("user").filter(sub=sub).first()
+            if profile is not None:
+                user = profile.user
+                if not user.is_active:
+                    return None
+                if claims.get("email") is not None and user.email != claims["email"]:
+                    user.email = claims["email"]
+                    user.save(update_fields=["email"])
+                if profile.fullname != (claims.get("name") or ""):
+                    profile.fullname = claims.get("name") or ""
+                    profile.save(update_fields=["fullname"])
+            else:
+                user = User(
+                    username=_username(claims),
+                    email=claims.get("email") or "",
+                )
+                user.set_unusable_password()
+                user.save()
+                SsoProfile.objects.create(
+                    user=user, sub=sub, fullname=claims.get("name") or ""
+                )
+            return user if ensure_hub(user, claims.get("organization")) else None
 
-    def update_user(self, user, claims):
-        try:
-            profile = user.ssoprofile
-        except user.ss:
-            profile = user.ssoprofile = SsoProfile(user=user)
-        profile.fullname = claims.get("name")
-        profile.save()
+    def get_user(self, user_id):
+        return User.objects.filter(pk=user_id).first()
