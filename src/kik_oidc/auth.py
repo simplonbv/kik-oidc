@@ -10,7 +10,9 @@ User = get_user_model()
 
 
 def _username(claims):
-    digest = hashlib.sha256(f"{claims['iss']}\0{claims['sub']}".encode()).hexdigest()
+    digest = hashlib.md5(
+        f"{claims['iss']}\0{claims['sub']}".encode(), usedforsecurity=False
+    ).hexdigest()
     return f"oidc-{digest}"
 
 
@@ -27,7 +29,11 @@ class SsoAuthenticationBackend:
             return None
         iss, sub = claims["iss"], claims["sub"]
         with transaction.atomic():
-            profile = SsoProfile.objects.select_related("user").filter(iss=iss, sub=sub).first()
+            profile = (
+                SsoProfile.objects.select_related("user")
+                .filter(iss=iss, sub=sub)
+                .first()
+            )
             if profile is not None:
                 user = profile.user
                 if not user.is_active:
