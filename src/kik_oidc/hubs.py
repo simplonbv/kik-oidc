@@ -43,11 +43,14 @@ def ensure_hub(user, organization):
     hub_model = people.hub_model()
     membership_model = people.membership_model()
     with transaction.atomic():
-        hub, created = hub_model.objects.get_or_create(
-            slug=organization,
-            defaults={"name": organization.capitalize()},
-        )
-        if not hub.is_active:
+        if project_hubs.enabled():
+            hub, _ = hub_model.objects.get_or_create(
+                slug=organization,
+                defaults={"name": organization.capitalize()},
+            )
+        else:
+            hub = hub_model.objects.filter(slug=organization).first()
+        if hub is None or not hub.is_active:
             return False
         _, created_membership = membership_model.objects.get_or_create(
             user=user,
@@ -59,7 +62,7 @@ def ensure_hub(user, organization):
         )
         if not people.is_member(user, hub):
             return False
-    if project_hubs.enabled() and (created or tenancy.db_for(hub.slug, load=False) is None):
+    if project_hubs.enabled() and tenancy.db_for(hub.slug, load=False) is None:
         # Schema setup must not hold the central transaction open. Lock per hub
         # in this process; concurrent first logins may use their DB advisory
         # locks too if the installation runs multiple workers.

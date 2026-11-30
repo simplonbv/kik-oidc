@@ -19,6 +19,9 @@ CLAIMS = {
 
 
 class OidcTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        Hub.objects.create(name="Leiden", slug="leiden")
 
     def _login(self, claims=None, token_extra=None, next_url=None):
         claims = {**CLAIMS, **(claims or {})}
@@ -45,7 +48,7 @@ class OidcTests(TestCase):
             self.client.get(reverse("login"), {"next": "https://evil.example"})
             self.assertNotIn("oidc_next", self.client.session)
 
-    def test_login_creates_profile_hub_membership_and_encrypted_credentials(self):
+    def test_login_creates_profile_membership_and_encrypted_credentials(self):
         response = self._login(next_url="/private")
         self.assertRedirects(response, "/private", fetch_redirect_response=False)
         user = User.objects.get()
@@ -74,13 +77,20 @@ class OidcTests(TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertFalse(User.objects.exists())
 
-    def test_missing_subject_and_organization_are_rejected(self):
+    def test_invalid_organization_is_rejected(self):
         for claims in ({"organization": ["leiden"]}, {"organization": "oidc"}):
             SsoProfile.objects.all().delete()
             response = self._login(claims)
             self.assertEqual(response.status_code, 403)
             self.assertEqual(SsoProfile.objects.filter(sub="subject-1").count(), 1)
-            self.assertFalse(Hub.objects.exists())
+            self.assertFalse(Membership.objects.exists())
+
+    def test_single_hub_mode_rejects_unknown_organization_without_creating_hub(self):
+        with self.settings(KIK_TENANCY="single"):
+            response = self._login({"organization": "utrecht"})
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Hub.objects.filter(slug="utrecht").exists())
+        self.assertFalse(Membership.objects.exists())
 
     def test_inactive_user_and_hub_are_rejected(self):
         User.objects.filter(username="person").delete()
@@ -90,7 +100,7 @@ class OidcTests(TestCase):
         user.is_active = True
         user.save(update_fields=["is_active"])
         user.ssoprofile.delete()
-        Hub.objects.create(name="Leiden", slug="leiden", is_active=False)
+        Hub.objects.filter(slug="leiden").update(is_active=False)
         self.assertEqual(self._login().status_code, 403)
 
     def test_pending_membership_and_existing_role(self):
@@ -149,12 +159,18 @@ class OidcTests(TestCase):
         self.assertFalse(OidcCredential.objects.exists())
         self.assertNotIn("_auth_user_id", self.client.session)
 
-    def test_schema_mode_provisions_once(self):
+    def test_schema_mode_creates_and_provisions_hub(self):
         with self.settings(KIK_TENANCY="schemas"):
-            with patch("kik_oidc.hubs.project_hubs.enabled", return_value=True), patch("kik_oidc.hubs.tenancy.db_for", return_value=None), patch("kik_oidc.hubs.project_hubs.provision") as provision:
-                response = self._login()
+            with (
+                patch("kik_oidc.hubs.tenancy.db_name", side_effect=lambda slug: f"org_{slug}"),
+                patch("kik_oidc.hubs.tenancy.db_for", return_value=None),
+                patch("kik_oidc.hubs.project_hubs.provision") as provision,
+            ):
+                response = self._login({"organization": "utrecht"})
         self.assertEqual(response.status_code, 302)
-        provision.assert_called_once_with(Hub.objects.get())
+        hub = Hub.objects.get(slug="utrecht")
+        self.assertEqual(hub.name, "Utrecht")
+        provision.assert_called_once_with(hub)
 
     def test_schema_collision_rejected(self):
         Hub.objects.create(name="Existing", slug="a-b")
