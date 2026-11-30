@@ -1,8 +1,10 @@
 from datetime import timedelta
+from hashlib import sha256
 from unittest.mock import patch
 
 from authlib.integrations.base_client import OAuthError
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.test import TestCase
 from django.urls import reverse
@@ -12,6 +14,7 @@ from kik_os.people.models import Hub, Membership
 from kik_oidc.models import OidcCredential, SsoProfile
 
 User = get_user_model()
+ISSUER = "https://idp.example.org"
 CLAIMS = {
     "sub": "subject-1", "preferred_username": "person", "email": "p@example.org",
     "name": "Person", "organization": "leiden",
@@ -27,7 +30,7 @@ class OidcTests(TestCase):
         claims = {**CLAIMS, **(claims or {})}
         token = {
             "access_token": "access", "id_token": "id-token", "expires_in": 3600,
-            "refresh_token": "refresh", "userinfo": {"sub": claims["sub"]},
+            "refresh_token": "refresh", "userinfo": {"iss": ISSUER, "sub": claims["sub"]},
             **(token_extra or {}),
         }
         with patch("kik_oidc.views.oauth.oidc") as provider:
@@ -52,8 +55,9 @@ class OidcTests(TestCase):
         response = self._login(next_url="/private")
         self.assertRedirects(response, "/private", fetch_redirect_response=False)
         user = User.objects.get()
+        self.assertEqual(user.username, "oidc-" + sha256(b"https://idp.example.org\0subject-1").hexdigest())
         self.assertFalse(user.has_usable_password())
-        self.assertEqual(user.ssoprofile.sub, "subject-1")
+        self.assertEqual((user.ssoprofile.iss, user.ssoprofile.sub), (ISSUER, "subject-1"))
         self.assertEqual(Hub.objects.get().name, "Leiden")
         self.assertTrue(Membership.objects.filter(user=user, hub__slug="leiden", state="accepted").exists())
         credential = OidcCredential.objects.get()
@@ -71,6 +75,18 @@ class OidcTests(TestCase):
         self.assertEqual(User.objects.get(ssoprofile__sub="subject-1").email, "new@example.org")
         self.assertEqual(SsoProfile.objects.get().sub, "subject-1")
 
+    def test_same_subject_from_different_issuers_gets_distinct_users(self):
+        self.assertEqual(self._login().status_code, 302)
+        other_issuer = ISSUER + "/realm"
+        self.assertEqual(self._login(token_extra={
+            "userinfo": {"iss": other_issuer, "sub": "subject-1"},
+        }).status_code, 302)
+        profiles = SsoProfile.objects.filter(sub="subject-1")
+        self.assertEqual(set(profiles.values_list("iss", flat=True)), {ISSUER, other_issuer})
+        self.assertEqual(len(set(profiles.values_list("user__username", flat=True))), 2)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            SsoProfile.objects.create(user=User.objects.create(username="duplicate"), iss=ISSUER, sub="subject-1")
+
     def test_oauth_error_does_not_authenticate(self):
         with patch("kik_oidc.views.oauth.oidc.authorize_access_token", side_effect=OAuthError(error="access_denied")):
             response = self.client.get(reverse("authorize"))
@@ -79,11 +95,16 @@ class OidcTests(TestCase):
 
     def test_invalid_organization_is_rejected(self):
         for claims in ({"organization": ["leiden"]}, {"organization": "oidc"}):
-            SsoProfile.objects.all().delete()
+            User.objects.all().delete()
             response = self._login(claims)
             self.assertEqual(response.status_code, 403)
             self.assertEqual(SsoProfile.objects.filter(sub="subject-1").count(), 1)
             self.assertFalse(Membership.objects.exists())
+
+    def test_missing_issuer_is_rejected(self):
+        response = self._login(token_extra={"userinfo": {"sub": "subject-1"}})
+        self.assertEqual(response.status_code, 401)
+        self.assertFalse(User.objects.exists())
 
     def test_single_hub_mode_rejects_unknown_organization_without_creating_hub(self):
         with self.settings(KIK_TENANCY="single"):
@@ -95,7 +116,7 @@ class OidcTests(TestCase):
     def test_inactive_user_and_hub_are_rejected(self):
         User.objects.filter(username="person").delete()
         user = User.objects.create_user(username="inactive", is_active=False)
-        SsoProfile.objects.create(user=user, sub="subject-1")
+        SsoProfile.objects.create(user=user, iss=ISSUER, sub="subject-1")
         self.assertEqual(self._login().status_code, 403)
         user.is_active = True
         user.save(update_fields=["is_active"])

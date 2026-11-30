@@ -1,3 +1,5 @@
+import hashlib
+
 from django.contrib.auth import get_user_model
 from django.db import transaction
 
@@ -8,22 +10,24 @@ User = get_user_model()
 
 
 def _username(claims):
-    username = claims.get("preferred_username") or claims["sub"]
-    if not User.objects.filter(username=username).exists():
-        return username
-    # Keep the user's OIDC subject, never claim another local account.
-    suffix = f"-{claims['sub'][:8]}"
-    return f"{username[:150 - len(suffix)]}{suffix}"
+    digest = hashlib.sha256(f"{claims['iss']}\0{claims['sub']}".encode()).hexdigest()
+    return f"oidc-{digest}"
 
 
 class SsoAuthenticationBackend:
     @transaction.atomic
     def authenticate(self, request, claims=None):
-        if not claims or not isinstance(claims.get("sub"), str) or not claims["sub"]:
+        if (
+            not claims
+            or not isinstance(claims.get("iss"), str)
+            or not claims["iss"]
+            or not isinstance(claims.get("sub"), str)
+            or not claims["sub"]
+        ):
             return None
-        sub = claims["sub"]
+        iss, sub = claims["iss"], claims["sub"]
         with transaction.atomic():
-            profile = SsoProfile.objects.select_related("user").filter(sub=sub).first()
+            profile = SsoProfile.objects.select_related("user").filter(iss=iss, sub=sub).first()
             if profile is not None:
                 user = profile.user
                 if not user.is_active:
@@ -42,7 +46,7 @@ class SsoAuthenticationBackend:
                 user.set_unusable_password()
                 user.save()
                 SsoProfile.objects.create(
-                    user=user, sub=sub, fullname=claims.get("name") or ""
+                    user=user, iss=iss, sub=sub, fullname=claims.get("name") or ""
                 )
             return user if ensure_hub(user, claims.get("organization")) else None
 

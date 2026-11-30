@@ -53,9 +53,13 @@ def authorize(request: HttpRequest) -> HttpResponse:
         token = oauth.oidc.authorize_access_token(request)
         verified = token["userinfo"]
         userinfo = oauth.oidc.userinfo(token=token)
-        if not verified.get("sub") or userinfo.get("sub") != verified["sub"]:
+        if (
+            not verified.get("iss")
+            or not verified.get("sub")
+            or userinfo.get("sub") != verified["sub"]
+        ):
             return HttpResponse("Authentication failed.", status=401)
-        claims = dict(userinfo)
+        claims = {**userinfo, "iss": verified["iss"]}
         with transaction.atomic():
             user = authenticate(request, claims=claims)
         if user is None:

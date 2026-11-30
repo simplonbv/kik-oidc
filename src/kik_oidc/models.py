@@ -6,8 +6,12 @@ from django.utils import timezone
 
 class SsoProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
-    sub = models.CharField(unique=True)
+    iss = models.CharField()
+    sub = models.CharField()
     fullname = models.CharField(blank=True, default="")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["iss", "sub"], name="kik_oidc_unique_iss_sub")]
 
 
 class OidcCredential(models.Model):
