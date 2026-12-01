@@ -16,6 +16,10 @@ jobs:
 
       - name: Lint Markdown
         uses: DavidAnson/markdownlint-cli2-action@v25.1.0
+        with:
+          globs: |
+            **/*.md
+            !CHANGELOG.md
 
       - name: Lint Python
         uses: astral-sh/ruff-action@v4.1.0
