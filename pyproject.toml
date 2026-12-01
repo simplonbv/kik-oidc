@@ -13,6 +13,22 @@ dependencies = [
     "requests",
 ]
 
+[dependency-groups]
+dev = [
+    "pytest-django",
+    "pytest-mock",
+    "psycopg[binary]>=3.1",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "tests.settings"
+pythonpath = ["."]
+python_files = ["tests.py", "test_*.py", "*_tests.py"]
+testpaths = ["tests"]
+
+[tool.uv.sources]
+kik-os = { git = "https://github.com/cornae/kik-os.git", rev = "546df816f864b12e35682c72e599cc279cd87aba" }
+
 [tool.uv]
 exclude-newer = "7 days"
 
