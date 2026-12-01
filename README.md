@@ -27,6 +27,8 @@ Configure the client using your provider's issuer, client ID and client
 secret. Load secrets from your deployment's secret store rather than
 committing them to settings.
 
+<!-- markdownlint-capture -->
+<!-- markdownlint-disable line-length -->
 ```python
 import os
 
@@ -72,6 +74,7 @@ LOGIN_REDIRECT_URL = "/"
 # A stable, secret key used to encrypt OIDC tokens in the database.
 KIK_OS_SECRET_KEY = os.environ["KIK_OS_SECRET_KEY"]
 ```
+<!-- markdownlint-restore -->
 
 `OidcSessionMiddleware` must come after `AuthenticationMiddleware`. Do not
 remove `SessionMiddleware` or Django's session authentication machinery:
