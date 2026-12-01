@@ -1,5 +1,5 @@
 from datetime import timedelta
-from hashlib import sha256
+from hashlib import md5
 from unittest.mock import patch
 
 from authlib.integrations.base_client import OAuthError
@@ -17,7 +17,8 @@ User = get_user_model()
 ISSUER = "https://idp.example.org"
 CLAIMS = {
     "sub": "subject-1", "preferred_username": "person", "email": "p@example.org",
-    "name": "Person", "organization": "leiden",
+    "name": "Person", "given_name": "Ada", "family_name": "Lovelace",
+    "organization": "leiden",
 }
 
 
@@ -44,7 +45,7 @@ class OidcTests(TestCase):
     def test_login_stores_safe_next_and_callback(self):
         with patch("kik_oidc.views.oauth.oidc") as provider:
             provider.authorize_redirect.return_value = HttpResponse(status=302)
-            response = self.client.get(reverse("login"), {"next": "/private"})
+            self.client.get(reverse("login"), {"next": "/private"})
             provider.authorize_redirect.assert_called_once()
             self.assertEqual(provider.authorize_redirect.call_args.args[1], "http://testserver/oidc/callback")
             self.assertEqual(self.client.session["oidc_next"], "/private")
@@ -55,8 +56,15 @@ class OidcTests(TestCase):
         response = self._login(next_url="/private")
         self.assertRedirects(response, "/private", fetch_redirect_response=False)
         user = User.objects.get()
-        self.assertEqual(user.username, "oidc-" + sha256(b"https://idp.example.org\0subject-1").hexdigest())
+        self.assertEqual(
+            user.username,
+            "oidc-" + md5(b"https://idp.example.org\0subject-1", usedforsecurity=False).hexdigest(),
+        )
         self.assertFalse(user.has_usable_password())
+        self.assertEqual(
+            (user.email, user.first_name, user.last_name),
+            ("p@example.org", "Ada", "Lovelace"),
+        )
         self.assertEqual((user.ssoprofile.iss, user.ssoprofile.sub), (ISSUER, "subject-1"))
         self.assertEqual(Hub.objects.get().name, "Leiden")
         self.assertTrue(Membership.objects.filter(user=user, hub__slug="leiden", state="accepted").exists())
@@ -66,14 +74,35 @@ class OidcTests(TestCase):
         self.assertNotEqual(credential.id_token, "id-token")
         self.assertNotIn("access_token", [field.name for field in OidcCredential._meta.fields])
 
-    def test_returning_user_uses_subject_and_updates_profile(self):
+    def test_returning_user_uses_issuer_and_subject_and_updates_profile(self):
+        self._login()
+        username = User.objects.get().username
+        self.client.post(reverse("logout"))
+        response = self._login({
+            "preferred_username": "changed", "email": "new@example.org",
+            "name": "Grace Hopper", "given_name": "Grace", "family_name": "Hopper",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(User.objects.filter(ssoprofile__iss=ISSUER, ssoprofile__sub="subject-1").count(), 1)
+        user = User.objects.get()
+        self.assertEqual(user.username, username)
+        self.assertEqual(
+            (user.email, user.first_name, user.last_name),
+            ("new@example.org", "Grace", "Hopper"),
+        )
+        self.assertEqual(SsoProfile.objects.get().fullname, "Grace Hopper")
+
+    def test_missing_profile_claims_preserve_existing_names(self):
         self._login()
         self.client.post(reverse("logout"))
-        response = self._login({"preferred_username": "changed", "email": "new@example.org"})
+        response = self._login({
+            "name": None, "given_name": None, "family_name": "", "email": "",
+        })
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(User.objects.filter(ssoprofile__sub="subject-1").count(), 1)
-        self.assertEqual(User.objects.get(ssoprofile__sub="subject-1").email, "new@example.org")
-        self.assertEqual(SsoProfile.objects.get().sub, "subject-1")
+        user = User.objects.get()
+        self.assertEqual(user.email, "p@example.org")
+        self.assertEqual((user.first_name, user.last_name), ("Ada", "Lovelace"))
+        self.assertEqual(SsoProfile.objects.get().fullname, "Person")
 
     def test_same_subject_from_different_issuers_gets_distinct_users(self):
         self.assertEqual(self._login().status_code, 302)
@@ -181,13 +210,13 @@ class OidcTests(TestCase):
         self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_schema_mode_creates_and_provisions_hub(self):
-        with self.settings(KIK_TENANCY="schemas"):
-            with (
-                patch("kik_oidc.hubs.tenancy.db_name", side_effect=lambda slug: f"org_{slug}"),
-                patch("kik_oidc.hubs.tenancy.db_for", return_value=None),
-                patch("kik_oidc.hubs.project_hubs.provision") as provision,
-            ):
-                response = self._login({"organization": "utrecht"})
+        with (
+            self.settings(KIK_TENANCY="schemas"),
+            patch("kik_oidc.hubs.tenancy.db_name", side_effect=lambda slug: f"org_{slug}"),
+            patch("kik_oidc.hubs.tenancy.db_for", return_value=None),
+            patch("kik_oidc.hubs.project_hubs.provision") as provision,
+        ):
+            response = self._login({"organization": "utrecht"})
         self.assertEqual(response.status_code, 302)
         hub = Hub.objects.get(slug="utrecht")
         self.assertEqual(hub.name, "Utrecht")

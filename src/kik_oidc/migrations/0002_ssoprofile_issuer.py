@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 from django.db import migrations, models
 
 
@@ -8,9 +10,9 @@ def reject_legacy_profiles(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("kik_oidc", "0001_initial")]
+    dependencies: ClassVar[list] = [("kik_oidc", "0001_initial")]
 
-    operations = [
+    operations: ClassVar[list] = [
         migrations.RunPython(reject_legacy_profiles, migrations.RunPython.noop),
         migrations.AddField(model_name="ssoprofile", name="iss", field=models.CharField()),
         migrations.AlterField(model_name="ssoprofile", name="sub", field=models.CharField()),
