@@ -52,7 +52,7 @@ def ensure_hub(user, organization):
             hub = hub_model.objects.filter(slug=organization).first()
         if hub is None or not hub.is_active:
             return False
-        _, created_membership = membership_model.objects.get_or_create(
+        membership_model.objects.get_or_create(
             user=user,
             defaults={
                 "role": membership_model.ROLE_MEMBER,

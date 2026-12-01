@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
@@ -11,7 +13,7 @@ class SsoProfile(models.Model):
     fullname = models.CharField(blank=True, default="")
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["iss", "sub"], name="kik_oidc_unique_iss_sub")]
+        constraints: ClassVar[list[models.BaseConstraint]] = [models.UniqueConstraint(fields=["iss", "sub"], name="kik_oidc_unique_iss_sub")]
 
 
 class OidcCredential(models.Model):
@@ -27,7 +29,7 @@ class OidcCredential(models.Model):
     refresh_deadline = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        indexes = [models.Index(fields=["expires_at"])]
+        indexes: ClassVar[list[models.Index]] = [models.Index(fields=["expires_at"])]
 
     def decrypted(self, name):
         from kik_os.secret_box import box

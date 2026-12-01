@@ -1,7 +1,7 @@
 import hashlib
 
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import models, transaction
 
 from kik_oidc.hubs import ensure_hub
 from kik_oidc.models import SsoProfile
@@ -14,6 +14,19 @@ def _username(claims):
         f"{claims['iss']}\0{claims['sub']}".encode(), usedforsecurity=False
     ).hexdigest()
     return f"oidc-{digest}"
+
+
+def update_from_claims(
+    obj: models.Model, claims: dict[str, str], field_list: list[tuple[str, str]]
+):
+    changed = []
+    for claim, field in field_list:
+        v = claims.get(claim)
+        if v and getattr(obj, field) != v:
+            setattr(obj, field, v)
+            changed.append(field)
+    if changed:
+        obj.save(update_fields=changed)
 
 
 class SsoAuthenticationBackend:
@@ -38,16 +51,22 @@ class SsoAuthenticationBackend:
                 user = profile.user
                 if not user.is_active:
                     return None
-                if claims.get("email") is not None and user.email != claims["email"]:
-                    user.email = claims["email"]
-                    user.save(update_fields=["email"])
-                if profile.fullname != (claims.get("name") or ""):
-                    profile.fullname = claims.get("name") or ""
-                    profile.save(update_fields=["fullname"])
+                update_from_claims(
+                    user,
+                    claims,
+                    [
+                        ("email", "email"),
+                        ("given_name", "first_name"),
+                        ("family_name", "last_name"),
+                    ],
+                )
+                update_from_claims(profile, claims, [("name", "fullname")])
             else:
                 user = User(
                     username=_username(claims),
                     email=claims.get("email") or "",
+                    first_name=claims.get("given_name") or "",
+                    last_name=claims.get("family_name") or "",
                 )
                 user.set_unusable_password()
                 user.save()
