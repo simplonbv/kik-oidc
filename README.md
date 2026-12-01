@@ -45,8 +45,7 @@ AUTHLIB_OAUTH_CLIENTS = {
         "client_id": os.environ["OIDC_CLIENT_ID"],
         "client_secret": os.environ["OIDC_CLIENT_SECRET"],
         "server_metadata_url": (
-            os.environ["OIDC_ISSUER"].rstrip("/")
-            + "/.well-known/openid-configuration"
+            os.environ["OIDC_ISSUER"].rstrip("/") + "/.well-known/openid-configuration"
         ),
         "client_kwargs": {
             "scope": OIDC_RP_SCOPES,
@@ -62,9 +61,7 @@ AUTHENTICATION_BACKENDS = [
 ]
 
 MIDDLEWARE.insert(
-    MIDDLEWARE.index(
-        "django.contrib.auth.middleware.AuthenticationMiddleware"
-    ) + 1,
+    MIDDLEWARE.index("django.contrib.auth.middleware.AuthenticationMiddleware") + 1,
     "kik_oidc.middleware.OidcSessionMiddleware",
 )
 

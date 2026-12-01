@@ -28,8 +28,8 @@ def test_login_creates_user_profile_and_membership(client, hub):
     assert user.email == "p@example.org"
     assert user.first_name == "Ada"
     assert user.last_name == "Lovelace"
-    assert user.ssoprofile.iss == ISSUER
-    assert user.ssoprofile.sub == "subject-1"
+    assert user.ssoprofile.iss == ISSUER  # ty: ignore[missing-attribute]
+    assert user.ssoprofile.sub == "subject-1"  # ty: ignore[missing-attribute]
     assert Hub.objects.get().name == "Leiden"
     assert Membership.objects.filter(
         user=user, hub__slug="leiden", state="accepted"
@@ -59,9 +59,10 @@ def test_returning_user_updates_email_and_names(client, hub):
     )
 
     assert response.status_code == 302
-    assert User.objects.filter(
-        ssoprofile__iss=ISSUER, ssoprofile__sub="subject-1"
-    ).count() == 1
+    assert (
+        User.objects.filter(ssoprofile__iss=ISSUER, ssoprofile__sub="subject-1").count()
+        == 1
+    )
     user = User.objects.get()
     assert user.username == username
     assert user.email == "new@example.org"

@@ -14,6 +14,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.0.0
+        with:
+          enable-cache: true
+
       - name: Lint Markdown
         uses: DavidAnson/markdownlint-cli2-action@v25.1.0
         with:
@@ -26,9 +31,14 @@ jobs:
         with:
           version: "0.17.x"
 
+      - name: Check types
+        # This step is disabled for now. Once kik-os is public we can enable it.
+        if: false
+        run: uv run ty check --output-format=github
+
   test:
     name: Tests
-    # This job is disable for now. Once kik-os is public we can enable it.
+    # This job is disabled for now. Once kik-os is public we can enable it.
     if: false
     runs-on: ubuntu-24.04
     steps:

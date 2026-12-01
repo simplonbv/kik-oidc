@@ -26,7 +26,9 @@ def _valid(organization):
     # org_ uses '-' and '_' interchangeably: reject an ambiguous assignment
     # rather than putting two organizations' data in one schema.
     hub_model = people.hub_model()
-    for slug in hub_model.objects.exclude(slug=organization).values_list("slug", flat=True):
+    for slug in hub_model.objects.exclude(slug=organization).values_list(
+        "slug", flat=True
+    ):
         if tenancy.db_name(slug) == schema:
             return False
     return True
