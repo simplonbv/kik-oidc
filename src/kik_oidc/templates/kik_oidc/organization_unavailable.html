@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% load i18n kik_styles %}
+{% comment %}A sign-in refused because the person's organization has no hub on this installation (yet): one card, like the sign-in page.{% endcomment %}
+{% block title %}{% trans "label_organization_unavailable" %} | {{ kik_installation_name }}{% endblock %}
+{% block body_class %}kik-sign-in{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% kik_asset 'libraries/kik-os/components/sign-in/sign-in.css' %}">{% endblock %}
+{% block body %}
+<div id="main" class="kik-sign-in-page">
+    <main class="kik-sign-in-card pat-well" role="main">
+        <h1>{{ kik_installation_name }}</h1>
+        <h2>{% trans "label_organization_unavailable" %}</h2>
+        <p class="pat-message warning" role="alert">{% trans "message_organization_unavailable" %}</p>
+        <p>{% trans "message_organization_unavailable_help" %}</p>
+    </main>
+</div>
+{% endblock %}

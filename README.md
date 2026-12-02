@@ -153,10 +153,21 @@ UserInfo claim; it is not supplied by all providers by default.
 | Claim | Use |
 | --- | --- |
 | `iss`, `sub` | Stable OIDC identity |
-| `organization` | Kik-OS hub slug |
+| `organization` | Kik-OS hub slug (see below for accepted shapes) |
 | `email` | User email address |
 | `given_name`, `family_name` | User first and last name |
 | `name` | SSO profile full name |
+
+The `organization` claim may be:
+
+- a string: `"leiden"`;
+- a list of strings: `["leiden"]`;
+- an object whose keys are organization aliases, as Keycloak Organizations
+  emits it: `{"leiden": {"id": "…"}}`.
+
+It must name exactly one organization (repeating the same one is allowed).
+Anything else, including an empty list or two different organizations, is
+refused.
 
 A user is identified by the unique `(iss, sub)` pair, not by username or
 email address. New users receive an unusable password and a deterministic
@@ -175,6 +186,28 @@ schema names and reserved slugs are rejected.
 
 With single-hub tenancy (`KIK_TENANCY = "single"`), the hub must already
 exist. An unknown organization is rejected rather than creating a hub.
+
+### Hubs provisioned elsewhere
+
+Set `OIDC_CREATE_HUBS = False` when hubs are created by other means, for
+example from a list kept as code with Kik-OS's `manage.py kik_hubs_sync`.
+The default, `True`, keeps the behaviour described above.
+
+```python
+OIDC_CREATE_HUBS = False
+```
+
+With `OIDC_CREATE_HUBS = False` a sign-in never creates a hub or a schema,
+so the web process needs no rights to change the database schema. A
+sign-in is refused when the organization's hub is unknown, inactive, or
+(with schema tenancy) has no schema yet.
+
+Whenever the organization is valid but its hub is unknown or inactive, in
+any mode, no user or membership is stored and the person sees a page saying
+that their organization is not yet available on this platform (HTTP 403,
+template `kik_oidc/organization_unavailable.html`, which extends the
+project's `base.html`). The text is translated; the package ships Dutch and
+English.
 
 Do not use the first OIDC login as the only way to grant administrative
 access: newly provisioned users receive ordinary memberships.

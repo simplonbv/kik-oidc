@@ -1,0 +1,16 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"MIME-Version: 1.0\n"
+"Language: en\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "label_organization_unavailable"
+msgstr "Not available yet"
+
+msgid "message_organization_unavailable"
+msgstr "Your organisation is not yet available on this platform."
+
+msgid "message_organization_unavailable_help"
+msgstr "You cannot sign in until your organisation has been added. Please contact your organisation's administrator."
