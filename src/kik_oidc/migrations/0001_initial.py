@@ -9,39 +9,80 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     initial = True
 
     dependencies: ClassVar[list] = [
-        ('sessions', '0001_initial'),
+        ("sessions", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations: ClassVar[list] = [
         migrations.CreateModel(
-            name='SsoProfile',
+            name="SsoProfile",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('sub', models.CharField(unique=True)),
-                ('fullname', models.CharField(blank=True, default='')),
-                ('user', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, to=settings.AUTH_USER_MODEL)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("sub", models.CharField(unique=True)),
+                ("fullname", models.CharField(blank=True, default="")),
+                (
+                    "user",
+                    models.OneToOneField(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
             ],
         ),
         migrations.CreateModel(
-            name='OidcCredential',
+            name="OidcCredential",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('refresh_token', models.TextField(blank=True, default='')),
-                ('id_token', models.TextField(blank=True, default='')),
-                ('expires_at', models.DateTimeField()),
-                ('refreshed_at', models.DateTimeField(default=django.utils.timezone.now)),
-                ('hard_deadline', models.DateTimeField()),
-                ('refresh_deadline', models.DateTimeField(blank=True, null=True)),
-                ('session', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='oidc_credential', to='sessions.session')),
-                ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to=settings.AUTH_USER_MODEL)),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("refresh_token", models.TextField(blank=True, default="")),
+                ("id_token", models.TextField(blank=True, default="")),
+                ("expires_at", models.DateTimeField()),
+                (
+                    "refreshed_at",
+                    models.DateTimeField(default=django.utils.timezone.now),
+                ),
+                ("hard_deadline", models.DateTimeField()),
+                ("refresh_deadline", models.DateTimeField(blank=True, null=True)),
+                (
+                    "session",
+                    models.OneToOneField(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="oidc_credential",
+                        to="sessions.session",
+                    ),
+                ),
+                (
+                    "user",
+                    models.ForeignKey(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
             ],
             options={
-                'indexes': [models.Index(fields=['expires_at'], name='kik_oidc_oi_expires_dfe740_idx')],
+                "indexes": [
+                    models.Index(
+                        fields=["expires_at"], name="kik_oidc_oi_expires_dfe740_idx"
+                    )
+                ],
             },
         ),
     ]

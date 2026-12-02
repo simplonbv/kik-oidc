@@ -28,7 +28,9 @@ def test_single_hub_mode_rejects_unknown_organization_without_creating_hub(
 
 def test_schema_mode_creates_and_provisions_hub(client, hub, settings, mocker):
     settings.KIK_TENANCY = "schemas"
-    mocker.patch("kik_oidc.hubs.tenancy.db_name", side_effect=lambda slug: f"org_{slug}")
+    mocker.patch(
+        "kik_oidc.hubs.tenancy.db_name", side_effect=lambda slug: f"org_{slug}"
+    )
     mocker.patch("kik_oidc.hubs.tenancy.db_for", return_value=None)
     provision = mocker.patch("kik_oidc.hubs.project_hubs.provision")
 

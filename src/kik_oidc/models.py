@@ -13,7 +13,11 @@ class SsoProfile(models.Model):
     fullname = models.CharField(blank=True, default="")
 
     class Meta:
-        constraints: ClassVar[list[models.BaseConstraint]] = [models.UniqueConstraint(fields=["iss", "sub"], name="kik_oidc_unique_iss_sub")]
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(
+                fields=["iss", "sub"], name="kik_oidc_unique_iss_sub"
+            )
+        ]
 
 
 class OidcCredential(models.Model):

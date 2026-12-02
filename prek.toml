@@ -9,6 +9,13 @@ hooks = [
 repo = "https://github.com/astral-sh/ruff-pre-commit"
 rev = "v0.17.6"
 hooks = [
-  { id = "ruff-check", args = ["--fix"], types_or = ["python", "pyproject"] },
+  { id = "ruff-check", types_or = ["python", "pyproject"] },
   { id = "ruff-format", types_or = ["python", "pyi", "markdown"] },
+]
+
+[[repos]]
+repo = "https://github.com/astral-sh/ty-pre-commit"
+rev = "v1.0.0" # ty version.
+hooks = [
+  { id = "ty" },
 ]

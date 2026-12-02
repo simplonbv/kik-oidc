@@ -117,7 +117,13 @@ def _refresh(request, credential, now):
     except (OidcCredential.DoesNotExist, ValueError):
         django_logout(request)
         return
-    except (OAuthError, requests.RequestException, OSError, KeyError, TypeError) as error:
+    except (
+        OAuthError,
+        requests.RequestException,
+        OSError,
+        KeyError,
+        TypeError,
+    ) as error:
         if _definitive_error(error):
             django_logout(request)
             OidcCredential.objects.filter(pk=credential.pk).delete()

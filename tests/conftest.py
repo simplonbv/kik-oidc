@@ -64,9 +64,7 @@ def login(client, claims=None, token_extra=None, next_url=None):
 
 
 def logout(client):
-    with patch(
-        "kik_oidc.views.oauth.oidc.logout_redirect", side_effect=RuntimeError
-    ):
+    with patch("kik_oidc.views.oauth.oidc.logout_redirect", side_effect=RuntimeError):
         return client.post(reverse("logout"))
 
 
