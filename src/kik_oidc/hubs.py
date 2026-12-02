@@ -22,32 +22,10 @@ class OrganizationUnavailable(Exception):
         self.organization = organization
 
 
-def create_hubs():
+def should_create_hubs():
     """Whether a sign-in may create and provision a missing hub
     (``OIDC_CREATE_HUBS``, default ``True``; only with schema tenancy)."""
     return bool(getattr(settings, "OIDC_CREATE_HUBS", True))
-
-
-def organization_slug(claim):
-    """The one organization *claim* names, or ``None``.
-
-    Accepted shapes: a string; a list of strings; an object whose keys are the
-    organization aliases (Keycloak Organizations). It must name exactly one
-    organization; repeating the same one is allowed."""
-    if isinstance(claim, str):
-        names = {claim}
-    elif isinstance(claim, list):
-        if not all(isinstance(name, str) for name in claim):
-            return None
-        names = set(claim)
-    elif isinstance(claim, dict):
-        names = set(claim)
-    else:
-        return None
-    if len(names) != 1:
-        return None
-    (name,) = names
-    return name if isinstance(name, str) else None
 
 
 def _valid(organization):
@@ -79,18 +57,19 @@ def _hub_lock(hub):
 
 
 def ensure_hub(user, organization):
-    """Make *user* a member of the hub their ``organization`` claim names.
+    """Make *user* a member of the hub named by *organization*, the value of
+    the user's ``organization`` claim.
 
-    Returns ``False`` for an inactive user or an unusable claim. Raises
-    :class:`OrganizationUnavailable` when the claim is valid but the hub is
-    unknown or inactive, or its schema is missing while hubs are not created
-    on sign-in (``OIDC_CREATE_HUBS = False``)."""
-    organization = organization_slug(organization)
-    if not user.is_active or organization is None or not _valid(organization):
+    Returns ``False`` for an inactive user or an unusable *organization*
+    (it must be a plain string holding a valid hub slug). Raises
+    :class:`OrganizationUnavailable` when *organization* is valid but the hub
+    is unknown or inactive, or its schema is missing while hubs are not
+    created on sign-in (``OIDC_CREATE_HUBS = False``)."""
+    if not user.is_active or not _valid(organization):
         return False
     hub_model = people.hub_model()
     membership_model = people.membership_model()
-    create = project_hubs.enabled() and create_hubs()
+    create = project_hubs.enabled() and should_create_hubs()
     with transaction.atomic():
         if create:
             hub, _ = hub_model.objects.get_or_create(
