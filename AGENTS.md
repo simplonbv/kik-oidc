@@ -29,9 +29,12 @@ built-in users and database-backed sessions.
   non-empty profile claims on returning logins. Never key an identity by
   email address or preferred username.
 - `kik_oidc.hubs.ensure_hub` checks the `organization` claim, hub state and
-  membership. It may create and provision hubs only in schema-tenancy mode;
-  single-hub installations require an existing hub. Preserve existing
-  membership roles and states.
+  membership. It may create and provision hubs only in schema-tenancy mode
+  and only while `OIDC_CREATE_HUBS` is true (the default); single-hub
+  installations require an existing hub. A valid organization without a
+  usable hub raises `OrganizationUnavailable`, which the callback view turns
+  into the "not yet available" page. Preserve existing membership roles and
+  states.
 - `kik_oidc.sessions.bind_credentials` associates encrypted credentials with
   the Django session after `django.contrib.auth.login()` has rotated the
   session key. The middleware calls `check_session` for authenticated
