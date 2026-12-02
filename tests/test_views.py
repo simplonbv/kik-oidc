@@ -42,3 +42,21 @@ def test_oauth_error_does_not_authenticate(client):
 
     assert response.status_code == 401
     assert not User.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "language, text",
+    [
+        ("nl", "Uw organisatie is nog niet beschikbaar op dit platform."),
+        ("en", "Your organisation is not yet available on this platform."),
+    ],
+)
+def test_unavailable_organization_page(client, hub, language, text):
+    response = login(
+        client,
+        claims={"organization": "utrecht"},
+        HTTP_ACCEPT_LANGUAGE=language,
+    )
+    assert response.status_code == 403
+    assert text in response.content.decode()
+    assert "_auth_user_id" not in client.session

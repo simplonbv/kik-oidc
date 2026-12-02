@@ -43,7 +43,7 @@ def hub(db):
     return Hub.objects.create(name="Leiden", slug="leiden")
 
 
-def login(client, claims=None, token_extra=None, next_url=None):
+def login(client, claims=None, token_extra=None, next_url=None, **request_extra):
     claims = {**CLAIMS, **(claims or {})}
     token = {
         "access_token": "access",
@@ -60,7 +60,7 @@ def login(client, claims=None, token_extra=None, next_url=None):
         provider.logout_redirect.side_effect = RuntimeError("No provider in tests")
         if next_url is not None:
             client.get(reverse("login"), {"next": next_url})
-        return client.get(reverse("authorize"))
+        return client.get(reverse("authorize"), **request_extra)
 
 
 def logout(client):

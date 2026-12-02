@@ -11,12 +11,13 @@ from django.contrib.auth import (
 )
 from django.db import transaction
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import redirect
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import oauth
+from .hubs import OrganizationUnavailable
 from .sessions import bind_credentials, logout_credentials
 
 
@@ -60,8 +61,11 @@ def authorize(request: HttpRequest) -> HttpResponse:
         ):
             return HttpResponse("Authentication failed.", status=401)
         claims = {**userinfo, "iss": verified["iss"]}
-        with transaction.atomic():
-            user = authenticate(request, claims=claims)
+        try:
+            with transaction.atomic():
+                user = authenticate(request, claims=claims)
+        except OrganizationUnavailable as exc:
+            return organization_unavailable(request, exc.organization)
         if user is None:
             return HttpResponse("Authentication failed.", status=403)
         django_login(request, user)
@@ -74,6 +78,17 @@ def authorize(request: HttpRequest) -> HttpResponse:
         django_logout(request)
         return HttpResponse("Authentication failed.", status=503)
     return redirect(_next(request))
+
+
+def organization_unavailable(request: HttpRequest, organization: str) -> HttpResponse:
+    """The sign-in was refused: the person's organization has no hub here
+    (yet). Nothing was stored for them."""
+    return render(
+        request,
+        "kik_oidc/organization_unavailable.html",
+        {"organization": organization},
+        status=403,
+    )
 
 
 @require_POST
