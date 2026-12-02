@@ -2,8 +2,6 @@ import pytest
 from django.contrib.auth import get_user_model
 from kik_os.people.models import Hub, Membership
 
-from kik_oidc.hubs import organization_slug
-
 from .conftest import login
 
 User = get_user_model()
@@ -12,36 +10,13 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.mark.parametrize(
-    "claim, slug",
-    [
-        ("leiden", "leiden"),
-        (["leiden"], "leiden"),
-        (["leiden", "leiden"], "leiden"),
-        ({"leiden": {"id": "0b8c"}}, "leiden"),
-        ({"leiden": {}}, "leiden"),
-        (None, None),
-        ("", ""),
-        ([], None),
-        (["leiden", "utrecht"], None),
-        (["leiden", 1], None),
-        ([["leiden"]], None),
-        ({}, None),
-        ({"leiden": {}, "utrecht": {}}, None),
-        (42, None),
-    ],
-)
-def test_organization_slug(claim, slug):
-    assert organization_slug(claim) == slug
-
-
-@pytest.mark.parametrize(
     "organization",
-    ["leiden", ["leiden"], {"leiden": {"id": "0b8c-4f"}}],
+    [["leiden"], {"leiden": {"id": "0b8c-4f"}}, 42],
 )
-def test_organization_claim_shapes_are_accepted(client, hub, organization):
+def test_organization_claim_must_be_a_string(client, hub, organization):
     response = login(client, claims={"organization": organization})
-    assert response.status_code == 302
-    assert Membership.objects.filter(hub=hub).count() == 1
+    assert response.status_code == 403
+    assert not Membership.objects.exists()
 
 
 @pytest.mark.parametrize(
@@ -122,7 +97,7 @@ def test_no_hub_creation_signs_in_to_provisioned_hub(
     client, hub, schemas_without_creating, mocker
 ):
     mocker.patch("kik_oidc.hubs.tenancy.db_for", return_value="org_leiden")
-    response = login(client, claims={"organization": ["leiden"]})
+    response = login(client, claims={"organization": "leiden"})
     assert response.status_code == 302
     assert Membership.objects.filter(hub=hub).exists()
     schemas_without_creating.assert_not_called()

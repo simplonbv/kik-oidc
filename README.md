@@ -153,21 +153,13 @@ UserInfo claim; it is not supplied by all providers by default.
 | Claim | Use |
 | --- | --- |
 | `iss`, `sub` | Stable OIDC identity |
-| `organization` | Kik-OS hub slug (see below for accepted shapes) |
+| `organization` | Kik-OS hub slug, as a plain string |
 | `email` | User email address |
 | `given_name`, `family_name` | User first and last name |
 | `name` | SSO profile full name |
 
-The `organization` claim may be:
-
-- a string: `"leiden"`;
-- a list of strings: `["leiden"]`;
-- an object whose keys are organization aliases, as Keycloak Organizations
-  emits it: `{"leiden": {"id": "…"}}`.
-
-It must name exactly one organization (repeating the same one is allowed).
-Anything else, including an empty list or two different organizations, is
-refused.
+The `organization` claim must be a plain string, for example `"leiden"`.
+Any other shape, such as a list or an object, is refused.
 
 A user is identified by the unique `(iss, sub)` pair, not by username or
 email address. New users receive an unusable password and a deterministic
