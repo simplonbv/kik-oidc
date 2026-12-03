@@ -424,7 +424,7 @@ wheels = [
 
 [[package]]
 name = "kik-oidc"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "authlib" },
@@ -446,7 +446,7 @@ dev = [
 requires-dist = [
     { name = "authlib", specifier = ">=1.9.5" },
     { name = "django", specifier = ">=4.2,<5.3" },
-    { name = "kik-os", extras = ["django"], git = "https://github.com/cornae/kik-os.git?rev=546df816f864b12e35682c72e599cc279cd87aba" },
+    { name = "kik-os", extras = ["django"], git = "https://github.com/cornae/kik-os.git?rev=e492bf0d3b8cdf69a3a9b1d02d6af16368d105ee" },
     { name = "requests" },
 ]
 
@@ -461,8 +461,8 @@ dev = [
 
 [[package]]
 name = "kik-os"
-version = "0.39.142"
-source = { git = "https://github.com/cornae/kik-os.git?rev=546df816f864b12e35682c72e599cc279cd87aba#546df816f864b12e35682c72e599cc279cd87aba" }
+version = "0.40.1"
+source = { git = "https://github.com/cornae/kik-os.git?rev=e492bf0d3b8cdf69a3a9b1d02d6af16368d105ee#e492bf0d3b8cdf69a3a9b1d02d6af16368d105ee" }
 
 [package.optional-dependencies]
 django = [
