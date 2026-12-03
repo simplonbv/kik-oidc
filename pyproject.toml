@@ -32,7 +32,7 @@ testpaths = ["tests"]
 incompatible-attribute-override = "ignore"
 
 [tool.uv.sources]
-kik-os = { git = "https://github.com/cornae/kik-os.git", rev = "546df816f864b12e35682c72e599cc279cd87aba" }
+kik-os = { git = "https://github.com/cornae/kik-os.git", rev = "e492bf0d3b8cdf69a3a9b1d02d6af16368d105ee" }
 
 [tool.uv]
 exclude-newer = "7 days"
