@@ -42,6 +42,7 @@ def bind_credentials(request, user, token):
             seconds=float(token["refresh_expires_in"])
         )
     credential.set_tokens(
+        access_token=token.get("access_token") or "",
         refresh_token=token.get("refresh_token") or "",
         id_token=token.get("id_token") or "",
     )
@@ -85,49 +86,71 @@ def check_session(request):
     return _refresh(request, credential, now)
 
 
-def _refresh(request, credential, now):
+#: Errors a refresh can raise; see :func:`refresh_credential`.
+REFRESH_ERRORS = (
+    OidcCredential.DoesNotExist,
+    ValueError,
+    OAuthError,
+    requests.RequestException,
+    OSError,
+    KeyError,
+    TypeError,
+)
+
+
+def refresh_credential(credential, now):
+    """Refresh *credential*'s tokens at the provider and return the saved row.
+
+    The row is locked while refreshing, and refreshed only when its access
+    token is missing or expires within a minute: a concurrent refresh that
+    finished first is reused. Raises one of :data:`REFRESH_ERRORS` on failure
+    and leaves the session alone; deciding to log out is the caller's job.
+    """
     from kik_oidc import oauth
     from kik_oidc.tokens import refresh
 
-    try:
-        with transaction.atomic():
-            credential = OidcCredential.objects.select_for_update().get(
-                pk=credential.pk, session_id=request.session.session_key
+    with transaction.atomic():
+        credential = OidcCredential.objects.select_for_update().get(
+            pk=credential.pk, session_id=credential.session_id
+        )
+        if credential.access_token and now < credential.expires_at - timedelta(
+            seconds=60
+        ):
+            return credential
+        token = refresh(oauth.oidc, credential)
+        credential.expires_at = _timestamp(token.get("expires_at"))
+        if credential.expires_at is None:
+            credential.expires_at = now + timedelta(seconds=float(token["expires_in"]))
+        credential.refreshed_at = timezone.now()
+        credential.set_tokens(access_token=token.get("access_token") or "")
+        if token.get("refresh_token"):
+            credential.set_tokens(refresh_token=token["refresh_token"])
+        if token.get("refresh_expires_at") is not None:
+            credential.refresh_deadline = _timestamp(token["refresh_expires_at"])
+        elif token.get("refresh_expires_in") is not None:
+            credential.refresh_deadline = timezone.now() + timedelta(
+                seconds=float(token["refresh_expires_in"])
             )
-            if now < credential.expires_at - timedelta(seconds=60):
-                return
-            token = refresh(oauth.oidc, credential)
-            credential.expires_at = _timestamp(token.get("expires_at"))
-            if credential.expires_at is None:
-                credential.expires_at = now + timedelta(
-                    seconds=float(token["expires_in"])
-                )
-            credential.refreshed_at = timezone.now()
-            if token.get("refresh_token"):
-                credential.set_tokens(refresh_token=token["refresh_token"])
-            if token.get("refresh_expires_at") is not None:
-                credential.refresh_deadline = _timestamp(token["refresh_expires_at"])
-            elif token.get("refresh_expires_in") is not None:
-                credential.refresh_deadline = timezone.now() + timedelta(
-                    seconds=float(token["refresh_expires_in"])
-                )
-            # Keep the already validated ID token: a refresh response's token
-            # has not passed login's nonce/issuer/client/subject validation.
-            credential.save()
+        # Keep the already validated ID token: a refresh response's token
+        # has not passed login's nonce/issuer/client/subject validation.
+        credential.save()
+    return credential
+
+
+def _refresh(request, credential, now):
+    if credential.session_id != request.session.session_key:
+        django_logout(request)
+        return None
+    try:
+        refresh_credential(credential, now)
     except (OidcCredential.DoesNotExist, ValueError):
         django_logout(request)
-        return
-    except (
-        OAuthError,
-        requests.RequestException,
-        OSError,
-        KeyError,
-        TypeError,
-    ) as error:
+        return None
+    except REFRESH_ERRORS as error:
         if _definitive_error(error):
             django_logout(request)
             OidcCredential.objects.filter(pk=credential.pk).delete()
-            return
+            return None
         if now >= credential.expires_at:
             from django.http import HttpResponse
 
@@ -162,4 +185,5 @@ __all__ = [
     "check_session",
     "cleanup",
     "logout_credentials",
+    "refresh_credential",
 ]

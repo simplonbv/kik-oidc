@@ -207,8 +207,8 @@ access: newly provisioned users receive ordinary memberships.
 ## Sessions and token storage
 
 The session middleware checks OIDC credentials on authenticated requests
-and refreshes tokens shortly before access-token expiry. Refresh and ID
-tokens are encrypted in the database; access tokens are not persisted.
+and refreshes tokens shortly before access-token expiry. Access, refresh and
+ID tokens are encrypted in the database.
 Sessions still expire at their normal Django expiry, even if the provider
 allows longer-lived refresh tokens.
 
@@ -226,6 +226,32 @@ also allow the OIDC endpoints through those layers, for example:
 KIK_EXTRA_OPEN_PATHS = ("/oidc",)
 KIK_CENTRAL_PATHS = ("/oidc/", "/logout/")
 ```
+
+### Calling APIs as the signed-in user
+
+`kik_oidc.tokens.access_token(session_key)` returns a valid access token for
+a session, refreshing it at the provider when it expires within a minute. Use
+it to call another service that accepts the same provider's tokens, such as
+an MCP server, as an `Authorization: Bearer` header. Request the scopes that
+service needs (for example an audience-granting scope) in `OIDC_SCOPES`.
+
+The function works outside a request, for example in a background worker.
+Capture the session key while handling the request, and fetch the token at
+the moment of each call because access tokens are short-lived:
+
+```python
+from kik_oidc.tokens import NoAccessToken, access_token
+
+session_key = request.session.session_key
+
+
+def token():
+    return access_token(session_key)
+```
+
+It raises `NoAccessToken` when the session has no credentials, has expired,
+or cannot be refreshed. It never logs the user out; the session middleware
+handles the session on its next request.
 
 Use a scheduled call to `kik_oidc.sessions.cleanup()` if you want to remove
 credentials associated with expired Django sessions.

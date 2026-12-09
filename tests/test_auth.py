@@ -39,7 +39,8 @@ def test_login_creates_user_profile_and_membership(client, hub):
     assert credential.decrypted("refresh_token") == "refresh"
     assert credential.refresh_token != "refresh"
     assert credential.id_token != "id-token"
-    assert "access_token" not in [f.name for f in OidcCredential._meta.fields]
+    assert credential.decrypted("access_token") == "access"
+    assert credential.access_token != "access"
 
 
 def test_returning_user_updates_email_and_names(client, hub):
