@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/simplonbv/kik-oidc/compare/v0.3.0...v0.4.0) (2026-12-09)
+
+
+### Features
+
+* keep the access token and expose it for calls as the user ([#19](https://github.com/simplonbv/kik-oidc/issues/19)) ([1d7fb20](https://github.com/simplonbv/kik-oidc/commit/1d7fb20f591756edfe13da572f4cb27eb1f77bb2))
+
 ## [0.3.0](https://github.com/simplonbv/kik-oidc/compare/v0.2.0...v0.3.0) (2026-12-03)
 
 
