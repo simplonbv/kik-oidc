@@ -39,9 +39,13 @@ built-in users and database-backed sessions.
   the Django session after `django.contrib.auth.login()` has rotated the
   session key. The middleware calls `check_session` for authenticated
   requests, refreshes near expiry, and handles provider failures.
-- `kik_oidc.tokens.refresh` performs the provider refresh request. Access
-  tokens are not persisted. Refresh and ID tokens are encrypted through
-  Kik-OS's `secret_box`; do not store plaintext credentials or log tokens.
+- `kik_oidc.tokens.refresh` performs the provider refresh request. Access,
+  refresh and ID tokens are encrypted through Kik-OS's `secret_box`; do not
+  store plaintext credentials or log tokens.
+- `kik_oidc.tokens.access_token(session_key)` returns a valid access token for
+  calls to downstream APIs (such as an MCP server), refreshing it through
+  `kik_oidc.sessions.refresh_credential` when needed. It runs outside a
+  request, so it must never log a user out; it raises `NoAccessToken`.
 - `kik_oidc.views.logout` is POST-only, deletes local credentials before any
   provider redirect, logs out the Django session, and uses an ID-token hint
   when available.

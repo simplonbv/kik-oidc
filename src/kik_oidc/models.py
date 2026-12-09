@@ -25,6 +25,7 @@ class OidcCredential(models.Model):
         "sessions.Session", on_delete=models.CASCADE, related_name="oidc_credential"
     )
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    access_token = models.TextField(blank=True, default="")
     refresh_token = models.TextField(blank=True, default="")
     id_token = models.TextField(blank=True, default="")
     expires_at = models.DateTimeField()
@@ -43,10 +44,12 @@ class OidcCredential(models.Model):
             raise ValueError(f"Could not decrypt OIDC {name.replace('_', ' ')}.")
         return value
 
-    def set_tokens(self, *, refresh_token=None, id_token=None):
+    def set_tokens(self, *, access_token=None, refresh_token=None, id_token=None):
         from kik_os.secret_box import box
 
         encrypt = box().encrypt
+        if access_token is not None:
+            self.access_token = encrypt(access_token)
         if refresh_token is not None:
             self.refresh_token = encrypt(refresh_token)
         if id_token is not None:
